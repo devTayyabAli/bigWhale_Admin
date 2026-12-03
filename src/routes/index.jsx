@@ -33,6 +33,8 @@ const WhatsAppSettings = lazy(() => import('@/pages/whatsapp-settings/WhatsAppSe
 const FastTrackOverview = lazy(() => import('@/pages/fast-track/FastTrackOverview'))
 const FastTrackSettings = lazy(() => import('@/pages/fast-track/FastTrackSettings'))
 const FastTrackWithdrawals = lazy(() => import('@/pages/fast-track/FastTrackWithdrawals'))
+const PlanSettings = lazy(() => import('@/pages/plan-settings/PlanSettings'))
+const PlanReports = lazy(() => import('@/pages/plan-settings/PlanReports'))
 const NotFound         = lazy(() => import('@/pages/misc/NotFound'))
 
 // ─── Route tree ───────────────────────────────────────────────────────────────
@@ -91,6 +93,10 @@ export default function AppRoutes() {
           <Route path="/fast-track" element={<FastTrackOverview />} />
           <Route path="/fast-track/withdrawals" element={<FastTrackWithdrawals />} />
           <Route path="/fast-track/settings" element={<FastTrackSettings />} />
+
+          {/* Plan V3 */}
+          <Route path="/plan-settings" element={<PlanSettings />} />
+          <Route path="/plan-reports" element={<PlanReports />} />
 
           {/* Settings */}
           <Route path="/whatsapp-settings" element={<WhatsAppSettings />} />

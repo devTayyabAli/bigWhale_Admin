@@ -67,6 +67,15 @@ export const NAV_ITEMS = [
     ],
   },
   {
+    id: 'plan-v3',
+    title: 'New Plan',
+    icon: 'Settings',
+    children: [
+      { id: 'plan-settings', title: 'Plan Settings', icon: 'Sliders', path: '/plan-settings' },
+      { id: 'plan-reports', title: 'Plan Reports', icon: 'BarChart2', path: '/plan-reports' },
+    ],
+  },
+  {
     id: 'gift-rewards',
     title: 'Star Win Requests',
     icon: 'Gift',

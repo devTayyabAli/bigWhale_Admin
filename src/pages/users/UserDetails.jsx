@@ -24,6 +24,7 @@ import { CURRENCY_SYMBOL, ROUND_OFF_TO } from '@/constants'
 import { formatDate, roundTo, truncateAddress, formatRewardType } from '@/utils'
 import { staggerContainer, staggerItem } from '@/animations'
 import FastTrackCard from './FastTrackCard'
+import PlanV3Card from './PlanV3Card'
 
 const TABS = ['Staking', 'Rewards', 'Withdrawals', 'Sales', 'Fund Transfers']
 
@@ -197,6 +198,9 @@ export default function UserDetails() {
 
       {/* 2X Fast-Track status + admin actions */}
       <FastTrackCard userId={id} />
+
+      {/* Plan V3: joining stake, earning days, cap, withdrawals + admin actions */}
+      <PlanV3Card userId={id} />
 
       {/* Tabs — horizontally scrollable on mobile */}
       <Card>

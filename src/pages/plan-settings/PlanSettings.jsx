@@ -25,13 +25,6 @@ const FIELDS = [
     help: "Share of the new joiner's stake the sponsor receives for each earning day.",
   },
   {
-    name: 'daysPerJoining',
-    label: 'Earning Days',
-    unit: 'days',
-    step: '1',
-    help: 'Earning days the sponsor gets for each new direct joining.',
-  },
-  {
     name: 'cappingPercentage',
     label: 'Earning Cap',
     unit: '%',
@@ -48,10 +41,12 @@ const toForm = (config) => ({
   daysPerJoining: String(config?.daysPerJoining ?? ''),
   cappingPercentage: String(config?.cappingPercentage ?? ''),
   rankUserPercentages: RANKS.map((r) => String(config?.rankUserPercentages?.[r - 1] ?? '')),
+  rankDays: RANKS.map((r) => String(config?.rankDays?.[r - 1] ?? '')),
 })
 
 const fmt = (n) => Number(Number(n || 0).toFixed(6)).toLocaleString()
-const fmtValue = (v) => (Array.isArray(v) ? v.map((n) => `${fmt(n)}%`).join(' / ') : fmt(v))
+const fmtValue = (v, field) =>
+  Array.isArray(v) ? v.map((n) => `${fmt(n)}${field === 'rankDays' ? '' : '%'}`).join(' / ') : fmt(v)
 
 export default function PlanSettings() {
   const [saved, setSaved] = useState(null)
@@ -88,9 +83,8 @@ export default function PlanSettings() {
   const preview = useMemo(() => {
     const stake = Number(form.joiningStake) || 0
     const pct = Number(form.dailyRewardPercentage) || 0
-    const days = Number(form.daysPerJoining) || 0
     const daily = (stake * pct) / 100
-    return { daily, total: daily * days }
+    return { daily }
   }, [form])
 
   const changed = useMemo(
@@ -103,7 +97,17 @@ export default function PlanSettings() {
       RANKS.some((r) => Number(form.rankUserPercentages[r - 1]) !== Number(saved.rankUserPercentages?.[r - 1])),
     [form, saved]
   )
-  const hasChanges = changed.length > 0 || rankChanged
+  const rankDaysChanged = useMemo(
+    () => Boolean(saved) && RANKS.some((r) => Number(form.rankDays[r - 1]) !== Number(saved.rankDays?.[r - 1])),
+    [form, saved]
+  )
+  const hasChanges = changed.length > 0 || rankChanged || rankDaysChanged
+
+  const setRankDays = (rank, value) =>
+    setForm((prev) => ({
+      ...prev,
+      rankDays: prev.rankDays.map((v, i) => (i === rank - 1 ? value : v)),
+    }))
 
   const setRankPct = (rank, value) =>
     setForm((prev) => ({
@@ -128,6 +132,15 @@ export default function PlanSettings() {
         return `Rank ${r} share must be between ${rankLim.min} and ${rankLim.max}%`
       }
     }
+    const daysLim = limits?.rankDays
+    for (const r of RANKS) {
+      const raw = form.rankDays[r - 1]
+      const n = Number(raw)
+      if (raw === '' || !Number.isInteger(n)) return `Rank ${r} days must be a whole number`
+      if (daysLim && (n < daysLim.min || n > daysLim.max)) {
+        return `Rank ${r} days must be between ${daysLim.min} and ${daysLim.max}`
+      }
+    }
     if (!hasChanges) return 'Nothing has changed'
     return null
   }
@@ -147,6 +160,7 @@ export default function PlanSettings() {
       const body = { reason: reason.trim() }
       for (const f of changed) body[f.name] = Number(form[f.name])
       if (rankChanged) body.rankUserPercentages = form.rankUserPercentages.map(Number)
+      if (rankDaysChanged) body.rankDays = form.rankDays.map(Number)
       const { data } = await updatePlanSettings(body)
       apply(data?.data)
       setReason('')
@@ -165,6 +179,10 @@ export default function PlanSettings() {
     ...(rankChanged
       ? RANKS.filter((r) => Number(form.rankUserPercentages[r - 1]) !== Number(saved?.rankUserPercentages?.[r - 1]))
           .map((r) => `Rank ${r} share: ${fmt(saved?.rankUserPercentages?.[r - 1])}% → ${fmt(form.rankUserPercentages[r - 1])}%`)
+      : []),
+    ...(rankDaysChanged
+      ? RANKS.filter((r) => Number(form.rankDays[r - 1]) !== Number(saved?.rankDays?.[r - 1]))
+          .map((r) => `Rank ${r} days: ${fmt(saved?.rankDays?.[r - 1])} → ${fmt(form.rankDays[r - 1])}`)
       : []),
   ].join(' · ')
 
@@ -242,11 +260,10 @@ export default function PlanSettings() {
           </div>
 
           <div className="p-4 rounded-xl bg-bw-surface border border-bw-border text-sm">
-            <p className="text-bw-muted">For each new direct joining, the sponsor receives:</p>
+            <p className="text-bw-muted">For each direct joining or direct restake, the sponsor receives:</p>
             <p className="mt-1 text-bw-text">
-              <span className="font-semibold text-emerald-400">{fmt(preview.daily)} BW</span> per day ×{' '}
-              <span className="font-semibold">{fmt(form.daysPerJoining)}</span> days ={' '}
-              <span className="font-semibold text-emerald-400">{fmt(preview.total)} BW</span> in total
+              <span className="font-semibold text-emerald-400">{fmt(preview.daily)} BW</span> per day × the days for
+              their rank (table below). The new member gets no days of their own.
             </p>
           </div>
         </CardBody>
@@ -254,14 +271,15 @@ export default function PlanSettings() {
 
       <Card>
         <CardHeader
-          title="Withdrawal Share by Rank"
-          subtitle="What the member receives from each withdrawal; the rest goes to the salary pool"
+          title="Rank Settings"
+          subtitle="Earning days per direct joining / restake, and the member's share of each withdrawal (the rest goes to the salary pool)"
         />
         <CardBody className="p-0 overflow-x-auto">
-          <table className="w-full text-sm min-w-[480px]">
+          <table className="w-full text-sm min-w-[640px]">
             <thead>
               <tr className="text-left text-xs text-bw-muted border-b border-bw-border">
                 <th className="px-5 py-3 font-medium">Rank</th>
+                <th className="px-5 py-3 font-medium">Earning Days</th>
                 <th className="px-5 py-3 font-medium">Member Receives</th>
                 <th className="px-5 py-3 font-medium text-right">To Salary Pool</th>
               </tr>
@@ -274,6 +292,24 @@ export default function PlanSettings() {
                 return (
                   <tr key={r} className="border-b border-bw-border last:border-0">
                     <td className="px-5 py-3 font-medium text-bw-text">Rank {r}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={limits?.rankDays?.min ?? 1}
+                          max={limits?.rankDays?.max ?? 365}
+                          step="1"
+                          className="bw-input w-24 text-sm h-[36px]"
+                          value={form.rankDays[r - 1]}
+                          disabled={loading}
+                          onChange={(e) => setRankDays(r, e.target.value)}
+                        />
+                        <span className="text-sm text-bw-muted">days</span>
+                        {saved && Number(form.rankDays[r - 1]) !== Number(saved.rankDays?.[r - 1]) && (
+                          <span className="text-xs text-amber-300">was {fmt(saved.rankDays?.[r - 1])}</span>
+                        )}
+                      </div>
+                    </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-2">
                         <input
@@ -324,7 +360,7 @@ export default function PlanSettings() {
                 <tr key={h._id} className="border-b border-bw-border last:border-0">
                   <td className="px-5 py-3 text-bw-muted whitespace-nowrap">{new Date(h.at).toLocaleString()}</td>
                   <td className="px-5 py-3 text-bw-text">{h.label}</td>
-                  <td className="px-5 py-3 text-bw-text">{fmtValue(h.from)} → {fmtValue(h.to)}</td>
+                  <td className="px-5 py-3 text-bw-text">{fmtValue(h.from, h.field)} → {fmtValue(h.to, h.field)}</td>
                   <td className="px-5 py-3 text-bw-muted">{h.by}</td>
                   <td className="px-5 py-3 text-bw-muted">{h.reason || '—'}</td>
                 </tr>
